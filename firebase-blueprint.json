@@ -1,0 +1,497 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core user account record without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "plan": { "type": "string", "enum": ["free", "premium_monthly", "premium_yearly"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "plan", "status", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile with PII and language preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "preferredSourceLang": { "type": "string", "maxLength": 32 },
+        "preferredTargetLang": { "type": "string", "maxLength": 32 },
+        "preferredVoice": { "type": "string", "maxLength": 64 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "preferredSourceLang", "preferredTargetLang", "createdAt", "updatedAt"]
+    },
+    "Translation": {
+      "title": "Translation",
+      "description": "Saved translation record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceLang": { "type": "string", "maxLength": 32 },
+        "targetLang": { "type": "string", "maxLength": 32 },
+        "detectedLang": { "type": "string", "maxLength": 32 },
+        "sourceText": { "type": "string", "maxLength": 10000 },
+        "translatedText": { "type": "string", "maxLength": 10000 },
+        "style": { "type": "string", "enum": ["neutral", "formal", "informal"] },
+        "alternatives": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "sourceLang", "targetLang", "sourceText", "translatedText", "style", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "TranslationHistory": {
+      "title": "TranslationHistory",
+      "description": "Chronological log of translations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["text", "voice", "conversation", "image", "document"] },
+        "sourceLang": { "type": "string", "maxLength": 32 },
+        "targetLang": { "type": "string", "maxLength": 32 },
+        "sourceText": { "type": "string", "maxLength": 10000 },
+        "translatedText": { "type": "string", "maxLength": 10000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mode", "sourceLang", "targetLang", "sourceText", "translatedText", "createdAt"]
+    },
+    "FavoriteTranslation": {
+      "title": "FavoriteTranslation",
+      "description": "User favorite translation bookmark.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceLang": { "type": "string", "maxLength": 32 },
+        "targetLang": { "type": "string", "maxLength": 32 },
+        "sourceText": { "type": "string", "maxLength": 10000 },
+        "translatedText": { "type": "string", "maxLength": 10000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "sourceLang", "targetLang", "sourceText", "translatedText", "createdAt"]
+    },
+    "DictionaryEntry": {
+      "title": "DictionaryEntry",
+      "description": "Curated multilingual dictionary entry managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "word": { "type": "string", "maxLength": 150 },
+        "language": { "type": "string", "maxLength": 32 },
+        "targetLanguage": { "type": "string", "maxLength": 32 },
+        "phonetic": { "type": "string", "maxLength": 150 },
+        "partOfSpeech": { "type": "string", "maxLength": 50 },
+        "definition": { "type": "string", "maxLength": 2000 },
+        "translation": { "type": "string", "maxLength": 300 },
+        "synonyms": { "type": "array" },
+        "antonyms": { "type": "array" },
+        "examples": { "type": "array" },
+        "isWordOfTheDay": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "word", "language", "targetLanguage", "definition", "translation", "createdAt", "updatedAt"]
+    },
+    "VocabularyList": {
+      "title": "VocabularyList",
+      "description": "Personal vocabulary notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "language": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "language", "createdAt", "updatedAt"]
+    },
+    "VocabularyWord": {
+      "title": "VocabularyWord",
+      "description": "Saved vocabulary word in user personal notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listId": { "type": "string", "maxLength": 128 },
+        "word": { "type": "string", "maxLength": 150 },
+        "language": { "type": "string", "maxLength": 32 },
+        "targetLanguage": { "type": "string", "maxLength": 32 },
+        "translation": { "type": "string", "maxLength": 300 },
+        "phonetic": { "type": "string", "maxLength": 150 },
+        "partOfSpeech": { "type": "string", "maxLength": 50 },
+        "definition": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isFavorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "word", "language", "targetLanguage", "translation", "isFavorite", "createdAt"]
+    },
+    "VoiceRecording": {
+      "title": "VoiceRecording",
+      "description": "Saved user voice recording.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 150 },
+        "language": { "type": "string", "maxLength": 32 },
+        "durationSeconds": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "audioBase64": { "type": "string", "maxLength": 700000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "language", "durationSeconds", "mimeType", "createdAt", "updatedAt"]
+    },
+    "VoiceTranscription": {
+      "title": "VoiceTranscription",
+      "description": "Transcript and translated speech text.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordingId": { "type": "string", "maxLength": 128 },
+        "language": { "type": "string", "maxLength": 32 },
+        "targetLanguage": { "type": "string", "maxLength": 32 },
+        "transcript": { "type": "string", "maxLength": 20000 },
+        "translatedTranscript": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "recordingId", "language", "transcript", "createdAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Uploaded or saved document for reading and translation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "fileType": { "type": "string", "maxLength": 64 },
+        "fileSize": { "type": "number" },
+        "detectedLanguage": { "type": "string", "maxLength": 32 },
+        "extractedText": { "type": "string", "maxLength": 100000 },
+        "wordCount": { "type": "number" },
+        "readingProgress": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fileName", "fileType", "fileSize", "extractedText", "wordCount", "readingProgress", "createdAt", "updatedAt"]
+    },
+    "DocumentTranslation": {
+      "title": "DocumentTranslation",
+      "description": "Translated document result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "sourceLang": { "type": "string", "maxLength": 32 },
+        "targetLang": { "type": "string", "maxLength": 32 },
+        "translatedText": { "type": "string", "maxLength": 120000 },
+        "status": { "type": "string", "enum": ["completed", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "documentId", "fileName", "sourceLang", "targetLang", "translatedText", "status", "createdAt", "updatedAt"]
+    },
+    "WritingProject": {
+      "title": "WritingProject",
+      "description": "AI writing workspace draft and improved version.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "style": { "type": "string", "maxLength": 64 },
+        "language": { "type": "string", "maxLength": 32 },
+        "originalText": { "type": "string", "maxLength": 50000 },
+        "improvedText": { "type": "string", "maxLength": 50000 },
+        "outline": { "type": "string", "maxLength": 10000 },
+        "feedback": { "type": "string", "maxLength": 10000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "style", "language", "originalText", "createdAt", "updatedAt"]
+    },
+    "WritingHistory": {
+      "title": "WritingHistory",
+      "description": "Revision log for writing projects.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "style": { "type": "string", "maxLength": 64 },
+        "beforeText": { "type": "string", "maxLength": 30000 },
+        "afterText": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "projectId", "action", "beforeText", "afterText", "createdAt"]
+    },
+    "QuickReply": {
+      "title": "QuickReply",
+      "description": "Saved quick reply template.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 64 },
+        "language": { "type": "string", "maxLength": 32 },
+        "tone": { "type": "string", "maxLength": 64 },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "replyText": { "type": "string", "maxLength": 4000 },
+        "translatedReply": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "category", "language", "tone", "replyText", "createdAt"]
+    },
+    "OfflineLanguagePack": {
+      "title": "OfflineLanguagePack",
+      "description": "Downloadable offline dictionary pack metadata and lexicon payload.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 64 },
+        "nativeName": { "type": "string", "maxLength": 64 },
+        "entryCount": { "type": "number" },
+        "sizeKb": { "type": "number" },
+        "version": { "type": "string", "maxLength": 32 },
+        "entriesJson": { "type": "string", "maxLength": 400000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "nativeName", "entryCount", "sizeKb", "version", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User application settings and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "voiceGender": { "type": "string", "enum": ["female", "male"] },
+        "speechRate": { "type": "number" },
+        "keyboardLayout": { "type": "string", "maxLength": 32 },
+        "keyboardSize": { "type": "string", "enum": ["compact", "medium", "large"] },
+        "keyboardTheme": { "type": "string", "enum": ["royal", "emerald", "amber", "slate"] },
+        "autoDetect": { "type": "boolean" },
+        "consentAudioTraining": { "type": "boolean" },
+        "downloadedPacks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "theme", "voiceGender", "speechRate", "keyboardLayout", "autoDetect", "consentAudioTraining", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User or system notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["system", "translation", "subscription", "admin"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "category", "isRead", "createdAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "User subscription status and quotas.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan": { "type": "string", "enum": ["free", "premium_monthly", "premium_yearly"] },
+        "status": { "type": "string", "enum": ["active", "canceled", "past_due"] },
+        "priceUsd": { "type": "number" },
+        "billingCycle": { "type": "string", "enum": ["none", "monthly", "yearly"] },
+        "verifiedPaymentRef": { "type": "string", "maxLength": 128 },
+        "dailyTranslationLimit": { "type": "number" },
+        "maxDocSizeMb": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "plan", "status", "priceUsd", "billingCycle", "dailyTranslationLimit", "maxDocSizeMb", "createdAt", "updatedAt"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "AI request usage and error monitoring log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "feature": { "type": "string", "maxLength": 64 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 64 },
+        "tokensEstimate": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "error"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "latencyMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "feature", "provider", "model", "tokensEstimate", "status", "latencyMs", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator registry entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "User support ticket or feedback.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "email", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Admin-configured pricing, feature limits, languages, and AI provider settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthlyPriceUsd": { "type": "number" },
+        "yearlyPriceUsd": { "type": "number" },
+        "freeDailyLimit": { "type": "number" },
+        "premiumDailyLimit": { "type": "number" },
+        "freeMaxDocMb": { "type": "number" },
+        "premiumMaxDocMb": { "type": "number" },
+        "defaultAiProvider": { "type": "string", "maxLength": 64 },
+        "enabledLanguages": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "monthlyPriceUsd", "yearlyPriceUsd", "freeDailyLimit", "premiumDailyLimit", "defaultAiProvider", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Core user record (no PII)."
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile with PII and preferences."
+    },
+    "/translations/{translationId}": {
+      "schema": { "$ref": "#/entities/Translation" },
+      "description": "Saved user translations."
+    },
+    "/translation_history/{historyId}": {
+      "schema": { "$ref": "#/entities/TranslationHistory" },
+      "description": "Translation history records."
+    },
+    "/favorite_translations/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteTranslation" },
+      "description": "Favorite translation bookmarks."
+    },
+    "/dictionary_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/DictionaryEntry" },
+      "description": "Curated dictionary entries."
+    },
+    "/vocabulary_lists/{listId}": {
+      "schema": { "$ref": "#/entities/VocabularyList" },
+      "description": "Personal vocabulary notebooks."
+    },
+    "/vocabulary_words/{wordId}": {
+      "schema": { "$ref": "#/entities/VocabularyWord" },
+      "description": "Saved vocabulary words."
+    },
+    "/voice_recordings/{recordingId}": {
+      "schema": { "$ref": "#/entities/VoiceRecording" },
+      "description": "Saved voice recordings."
+    },
+    "/voice_transcriptions/{transcriptionId}": {
+      "schema": { "$ref": "#/entities/VoiceTranscription" },
+      "description": "Voice transcriptions."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Uploaded and saved documents."
+    },
+    "/document_translations/{docTranslationId}": {
+      "schema": { "$ref": "#/entities/DocumentTranslation" },
+      "description": "Translated documents."
+    },
+    "/writing_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/WritingProject" },
+      "description": "AI writing workspace projects."
+    },
+    "/writing_history/{entryId}": {
+      "schema": { "$ref": "#/entities/WritingHistory" },
+      "description": "Writing revision history."
+    },
+    "/quick_replies/{replyId}": {
+      "schema": { "$ref": "#/entities/QuickReply" },
+      "description": "Saved quick replies."
+    },
+    "/offline_language_packs/{packId}": {
+      "schema": { "$ref": "#/entities/OfflineLanguagePack" },
+      "description": "Downloadable offline dictionary packs."
+    },
+    "/user_settings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User application settings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications."
+    },
+    "/subscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "User subscription records."
+    },
+    "/usage_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UsageLog" },
+      "description": "AI usage and error logs."
+    },
+    "/admin_users/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin registry."
+    },
+    "/support_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "User support tickets."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "System-wide configuration managed by admins."
+    }
+  }
+}

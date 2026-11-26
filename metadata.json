@@ -1,0 +1,6 @@
+{
+  "name": "VAvus",
+  "description": "Speak Any Language. Anywhere, Anytime. AI-powered multilingual translator, voice studio, dictionary, document processor, and writing assistant.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,833 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sevenjoel326@gmail.com' ||
+        exists(/databases/$(database)/documents/admin_users/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSmallString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'plan', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'plan', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isSmallString(data.displayName, 100) && data.displayName.size() >= 1
+        && data.role in ['user', 'admin']
+        && data.plan in ['free', 'premium_monthly', 'premium_yearly']
+        && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'preferredSourceLang', 'preferredTargetLang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'preferredSourceLang', 'preferredTargetLang', 'preferredVoice', 'bio', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isSmallString(data.email, 254)
+        && isSmallString(data.displayName, 100)
+        && isSmallString(data.preferredSourceLang, 32)
+        && isSmallString(data.preferredTargetLang, 32)
+        && (!('photoURL' in data) || isSmallString(data.photoURL, 500))
+        && (!('preferredVoice' in data) || isSmallString(data.preferredVoice, 64))
+        && (!('bio' in data) || isSmallString(data.bio, 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTranslation(data) {
+      return data.keys().hasAll(['id', 'userId', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'style', 'isFavorite', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'sourceLang', 'targetLang', 'detectedLang', 'sourceText', 'translatedText', 'style', 'alternatives', 'isFavorite', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.sourceLang, 32)
+        && isSmallString(data.targetLang, 32)
+        && (!('detectedLang' in data) || isSmallString(data.detectedLang, 32))
+        && isSmallString(data.sourceText, 10000)
+        && isSmallString(data.translatedText, 10000)
+        && data.style in ['neutral', 'formal', 'informal']
+        && (!('alternatives' in data) || isValidBoundedList(data.alternatives, 10))
+        && data.isFavorite is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTranslationHistory(data) {
+      return data.keys().hasAll(['id', 'userId', 'mode', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mode', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.mode in ['text', 'voice', 'conversation', 'image', 'document']
+        && isSmallString(data.sourceLang, 32)
+        && isSmallString(data.targetLang, 32)
+        && isSmallString(data.sourceText, 10000)
+        && isSmallString(data.translatedText, 10000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFavoriteTranslation(data) {
+      return data.keys().hasAll(['id', 'userId', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'sourceLang', 'targetLang', 'sourceText', 'translatedText', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.sourceLang, 32)
+        && isSmallString(data.targetLang, 32)
+        && isSmallString(data.sourceText, 10000)
+        && isSmallString(data.translatedText, 10000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDictionaryEntry(data) {
+      return data.keys().hasAll(['id', 'word', 'language', 'targetLanguage', 'definition', 'translation', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'word', 'language', 'targetLanguage', 'phonetic', 'partOfSpeech', 'definition', 'translation', 'synonyms', 'antonyms', 'examples', 'isWordOfTheDay', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isSmallString(data.word, 150)
+        && isSmallString(data.language, 32)
+        && isSmallString(data.targetLanguage, 32)
+        && (!('phonetic' in data) || isSmallString(data.phonetic, 150))
+        && (!('partOfSpeech' in data) || isSmallString(data.partOfSpeech, 50))
+        && isSmallString(data.definition, 2000)
+        && isSmallString(data.translation, 300)
+        && (!('synonyms' in data) || isValidBoundedList(data.synonyms, 20))
+        && (!('antonyms' in data) || isValidBoundedList(data.antonyms, 20))
+        && (!('examples' in data) || isValidBoundedList(data.examples, 10))
+        && (!('isWordOfTheDay' in data) || data.isWordOfTheDay is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVocabularyList(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'description', 'language', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.title, 120)
+        && (!('description' in data) || isSmallString(data.description, 400))
+        && isSmallString(data.language, 32)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVocabularyWord(data) {
+      return data.keys().hasAll(['id', 'userId', 'word', 'language', 'targetLanguage', 'translation', 'isFavorite', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'listId', 'word', 'language', 'targetLanguage', 'translation', 'phonetic', 'partOfSpeech', 'definition', 'notes', 'isFavorite', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('listId' in data) || isSmallString(data.listId, 128))
+        && isSmallString(data.word, 150)
+        && isSmallString(data.language, 32)
+        && isSmallString(data.targetLanguage, 32)
+        && isSmallString(data.translation, 300)
+        && (!('phonetic' in data) || isSmallString(data.phonetic, 150))
+        && (!('partOfSpeech' in data) || isSmallString(data.partOfSpeech, 50))
+        && (!('definition' in data) || isSmallString(data.definition, 2000))
+        && (!('notes' in data) || isSmallString(data.notes, 1000))
+        && data.isFavorite is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVoiceRecording(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'language', 'durationSeconds', 'mimeType', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'language', 'durationSeconds', 'mimeType', 'audioBase64', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.title, 150)
+        && isSmallString(data.language, 32)
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 3600
+        && isSmallString(data.mimeType, 64)
+        && (!('audioBase64' in data) || isSmallString(data.audioBase64, 700000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceTranscription(data) {
+      return data.keys().hasAll(['id', 'userId', 'recordingId', 'language', 'transcript', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'recordingId', 'language', 'targetLanguage', 'transcript', 'translatedTranscript', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.recordingId, 128)
+        && isSmallString(data.language, 32)
+        && (!('targetLanguage' in data) || isSmallString(data.targetLanguage, 32))
+        && isSmallString(data.transcript, 20000)
+        && (!('translatedTranscript' in data) || isSmallString(data.translatedTranscript, 20000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['id', 'userId', 'fileName', 'fileType', 'fileSize', 'extractedText', 'wordCount', 'readingProgress', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'fileName', 'fileType', 'fileSize', 'detectedLanguage', 'extractedText', 'wordCount', 'readingProgress', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.fileName, 255)
+        && isSmallString(data.fileType, 64)
+        && data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 25000000
+        && (!('detectedLanguage' in data) || isSmallString(data.detectedLanguage, 32))
+        && isSmallString(data.extractedText, 100000)
+        && data.wordCount is number && data.wordCount >= 0
+        && data.readingProgress is number && data.readingProgress >= 0 && data.readingProgress <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentTranslation(data) {
+      return data.keys().hasAll(['id', 'userId', 'documentId', 'fileName', 'sourceLang', 'targetLang', 'translatedText', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'documentId', 'fileName', 'sourceLang', 'targetLang', 'translatedText', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.documentId, 128)
+        && isSmallString(data.fileName, 255)
+        && isSmallString(data.sourceLang, 32)
+        && isSmallString(data.targetLang, 32)
+        && isSmallString(data.translatedText, 120000)
+        && data.status in ['completed', 'failed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWritingProject(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'style', 'language', 'originalText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'style', 'language', 'originalText', 'improvedText', 'outline', 'feedback', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.title, 200)
+        && isSmallString(data.style, 64)
+        && isSmallString(data.language, 32)
+        && isSmallString(data.originalText, 50000)
+        && (!('improvedText' in data) || isSmallString(data.improvedText, 50000))
+        && (!('outline' in data) || isSmallString(data.outline, 10000))
+        && (!('feedback' in data) || isSmallString(data.feedback, 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWritingHistory(data) {
+      return data.keys().hasAll(['id', 'userId', 'projectId', 'action', 'beforeText', 'afterText', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'projectId', 'action', 'style', 'beforeText', 'afterText', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.projectId, 128)
+        && isSmallString(data.action, 64)
+        && (!('style' in data) || isSmallString(data.style, 64))
+        && isSmallString(data.beforeText, 30000)
+        && isSmallString(data.afterText, 30000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuickReply(data) {
+      return data.keys().hasAll(['id', 'userId', 'category', 'language', 'tone', 'replyText', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'category', 'language', 'tone', 'purpose', 'replyText', 'translatedReply', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.category, 64)
+        && isSmallString(data.language, 32)
+        && isSmallString(data.tone, 64)
+        && (!('purpose' in data) || isSmallString(data.purpose, 200))
+        && isSmallString(data.replyText, 4000)
+        && (!('translatedReply' in data) || isSmallString(data.translatedReply, 4000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOfflineLanguagePack(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'nativeName', 'entryCount', 'sizeKb', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'nativeName', 'entryCount', 'sizeKb', 'version', 'entriesJson', 'updatedAt'])
+        && isValidId(data.id)
+        && isSmallString(data.code, 16)
+        && isSmallString(data.name, 64)
+        && isSmallString(data.nativeName, 64)
+        && data.entryCount is number && data.entryCount >= 0
+        && data.sizeKb is number && data.sizeKb >= 0
+        && isSmallString(data.version, 32)
+        && (!('entriesJson' in data) || isSmallString(data.entriesJson, 400000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['userId', 'theme', 'voiceGender', 'speechRate', 'keyboardLayout', 'autoDetect', 'consentAudioTraining', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'theme', 'voiceGender', 'speechRate', 'keyboardLayout', 'keyboardSize', 'keyboardTheme', 'autoDetect', 'consentAudioTraining', 'downloadedPacks', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.theme in ['light', 'dark']
+        && data.voiceGender in ['female', 'male']
+        && data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0
+        && isSmallString(data.keyboardLayout, 32)
+        && (!('keyboardSize' in data) || data.keyboardSize in ['compact', 'medium', 'large'])
+        && (!('keyboardTheme' in data) || data.keyboardTheme in ['royal', 'emerald', 'amber', 'slate'])
+        && data.autoDetect is bool
+        && data.consentAudioTraining is bool
+        && (!('downloadedPacks' in data) || isValidBoundedList(data.downloadedPacks, 30))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'category', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'category', 'isRead', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.title, 160)
+        && isSmallString(data.message, 1000)
+        && data.category in ['system', 'translation', 'subscription', 'admin']
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['userId', 'plan', 'status', 'priceUsd', 'billingCycle', 'dailyTranslationLimit', 'maxDocSizeMb', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'plan', 'status', 'priceUsd', 'billingCycle', 'verifiedPaymentRef', 'dailyTranslationLimit', 'maxDocSizeMb', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.plan in ['free', 'premium_monthly', 'premium_yearly']
+        && data.status in ['active', 'canceled', 'past_due']
+        && data.priceUsd is number && data.priceUsd >= 0
+        && data.billingCycle in ['none', 'monthly', 'yearly']
+        && (!('verifiedPaymentRef' in data) || isSmallString(data.verifiedPaymentRef, 128))
+        && data.dailyTranslationLimit is number && data.dailyTranslationLimit >= 0
+        && data.maxDocSizeMb is number && data.maxDocSizeMb >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'feature', 'provider', 'model', 'tokensEstimate', 'status', 'latencyMs', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'feature', 'provider', 'model', 'tokensEstimate', 'status', 'errorMessage', 'latencyMs', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.feature, 64)
+        && isSmallString(data.provider, 64)
+        && isSmallString(data.model, 64)
+        && data.tokensEstimate is number && data.tokensEstimate >= 0
+        && data.status in ['success', 'error']
+        && (!('errorMessage' in data) || isSmallString(data.errorMessage, 500))
+        && data.latencyMs is number && data.latencyMs >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && isSmallString(data.email, 254)
+        && data.role in ['admin', 'super_admin']
+        && (!('grantedBy' in data) || isSmallString(data.grantedBy, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['id', 'userId', 'email', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'email', 'subject', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isSmallString(data.email, 254)
+        && isSmallString(data.subject, 200)
+        && isSmallString(data.message, 4000)
+        && data.status in ['open', 'in_progress', 'resolved']
+        && (!('adminReply' in data) || isSmallString(data.adminReply, 4000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll(['id', 'monthlyPriceUsd', 'yearlyPriceUsd', 'freeDailyLimit', 'premiumDailyLimit', 'defaultAiProvider', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'monthlyPriceUsd', 'yearlyPriceUsd', 'freeDailyLimit', 'premiumDailyLimit', 'freeMaxDocMb', 'premiumMaxDocMb', 'defaultAiProvider', 'enabledLanguages', 'updatedAt'])
+        && isValidId(data.id)
+        && data.monthlyPriceUsd is number && data.monthlyPriceUsd >= 0
+        && data.yearlyPriceUsd is number && data.yearlyPriceUsd >= 0
+        && data.freeDailyLimit is number && data.freeDailyLimit >= 0
+        && data.premiumDailyLimit is number && data.premiumDailyLimit >= 0
+        && (!('freeMaxDocMb' in data) || data.freeMaxDocMb is number)
+        && (!('premiumMaxDocMb' in data) || data.premiumMaxDocMb is number)
+        && isSmallString(data.defaultAiProvider, 64)
+        && (!('enabledLanguages' in data) || isValidBoundedList(data.enabledLanguages, 50))
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // 1. users (Owner or Admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().role == 'user'
+        && incoming().plan == 'free'
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().plan == existing().plan
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 2. user_profiles (Strict PII isolation)
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredSourceLang', 'preferredTargetLang', 'preferredVoice', 'bio', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 3. translations
+    match /translations/{translationId} {
+      allow get: if isValidId(translationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(translationId) && isVerified()
+        && isValidTranslation(incoming())
+        && incoming().id == translationId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(translationId) && isVerified() && isValidTranslation(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'translatedText', 'style', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(translationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 4. translation_history
+    match /translation_history/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(historyId) && isVerified()
+        && isValidTranslationHistory(incoming())
+        && incoming().id == historyId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(historyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 5. favorite_translations
+    match /favorite_translations/{favoriteId} {
+      allow get: if isValidId(favoriteId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(favoriteId) && isVerified()
+        && isValidFavoriteTranslation(incoming())
+        && incoming().id == favoriteId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(favoriteId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 6. dictionary_entries (Shared read, admin write)
+    match /dictionary_entries/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(entryId) && isAdmin()
+        && isValidDictionaryEntry(incoming())
+        && incoming().id == entryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) && isAdmin()
+        && isValidDictionaryEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['word', 'language', 'targetLanguage', 'phonetic', 'partOfSpeech', 'definition', 'translation', 'synonyms', 'antonyms', 'examples', 'isWordOfTheDay', 'updatedAt']);
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // 7. vocabulary_lists
+    match /vocabulary_lists/{listId} {
+      allow get: if isValidId(listId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(listId) && isVerified()
+        && isValidVocabularyList(incoming())
+        && incoming().id == listId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(listId) && isVerified() && isValidVocabularyList(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'language', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(listId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 8. vocabulary_words
+    match /vocabulary_words/{wordId} {
+      allow get: if isValidId(wordId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(wordId) && isVerified()
+        && isValidVocabularyWord(incoming())
+        && incoming().id == wordId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(wordId) && isVerified() && isValidVocabularyWord(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'isFavorite', 'listId'])
+        )
+      );
+      allow delete: if isValidId(wordId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 9. voice_recordings
+    match /voice_recordings/{recordingId} {
+      allow get: if isValidId(recordingId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(recordingId) && isVerified()
+        && isValidVoiceRecording(incoming())
+        && incoming().id == recordingId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordingId) && isVerified() && isValidVoiceRecording(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'language', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(recordingId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 10. voice_transcriptions
+    match /voice_transcriptions/{transcriptionId} {
+      allow get: if isValidId(transcriptionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(transcriptionId) && isVerified()
+        && isValidVoiceTranscription(incoming())
+        && incoming().id == transcriptionId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(transcriptionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 11. documents
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(docId) && isVerified()
+        && isValidDocumentRecord(incoming())
+        && incoming().id == docId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isVerified() && isValidDocumentRecord(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readingProgress', 'detectedLanguage', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(docId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 12. document_translations
+    match /document_translations/{docTranslationId} {
+      allow get: if isValidId(docTranslationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(docTranslationId) && isVerified()
+        && isValidDocumentTranslation(incoming())
+        && incoming().id == docTranslationId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docTranslationId) && isVerified() && isValidDocumentTranslation(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && existing().status != 'completed'
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['translatedText', 'status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(docTranslationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 13. writing_projects
+    match /writing_projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(projectId) && isVerified()
+        && isValidWritingProject(incoming())
+        && incoming().id == projectId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId) && isVerified() && isValidWritingProject(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'style', 'language', 'originalText', 'improvedText', 'outline', 'feedback', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(projectId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 14. writing_history
+    match /writing_history/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(entryId) && isVerified()
+        && isValidWritingHistory(incoming())
+        && incoming().id == entryId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 15. quick_replies
+    match /quick_replies/{replyId} {
+      allow get: if isValidId(replyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(replyId) && isVerified()
+        && isValidQuickReply(incoming())
+        && incoming().id == replyId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(replyId) && isVerified() && isValidQuickReply(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['replyText', 'translatedReply', 'tone'])
+        )
+      );
+      allow delete: if isValidId(replyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 16. offline_language_packs
+    match /offline_language_packs/{packId} {
+      allow get: if isValidId(packId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(packId) && isAdmin()
+        && isValidOfflineLanguagePack(incoming())
+        && incoming().id == packId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(packId) && isAdmin()
+        && isValidOfflineLanguagePack(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nativeName', 'entryCount', 'sizeKb', 'version', 'entriesJson', 'updatedAt']);
+      allow delete: if isValidId(packId) && isAdmin();
+    }
+
+    // 17. user_settings
+    match /user_settings/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserSettings(incoming())
+        && incoming().userId == userId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isValidUserSettings(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'voiceGender', 'speechRate', 'keyboardLayout', 'keyboardSize', 'keyboardTheme', 'autoDetect', 'consentAudioTraining', 'downloadedPacks', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 18. notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isVerified()
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && (isAdmin() || (incoming().userId == request.auth.uid && incoming().category != 'admin'))
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isVerified() && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        )
+      );
+      allow delete: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 19. subscriptions (Users can initialize free plan only; admins manage upgrades/changes)
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidSubscription(incoming())
+        && incoming().userId == userId
+        && incoming().plan == 'free'
+        && incoming().priceUsd == 0
+        && incoming().billingCycle == 'none'
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin()
+        && isValidSubscription(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'status', 'priceUsd', 'billingCycle', 'verifiedPaymentRef', 'dailyTranslationLimit', 'maxDocSizeMb', 'updatedAt']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 20. usage_logs
+    match /usage_logs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) && isVerified()
+        && isValidUsageLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    // 21. admin_users
+    match /admin_users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId) && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 22. support_messages
+    match /support_messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(messageId) && isVerified()
+        && isValidSupportMessage(incoming())
+        && incoming().id == messageId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminReply' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(messageId) && isAdmin()
+        && isValidSupportMessage(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 23. system_config
+    match /system_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(configId) && isAdmin()
+        && isValidSystemConfig(incoming())
+        && incoming().id == configId
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}
